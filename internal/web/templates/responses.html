@@ -1,0 +1,189 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{.Survey.Title}}</h1>
+    <p class="muted">
+      <strong>{{.Survey.ResponseCount}}</strong> total {{if eq .Survey.ResponseCount 1}}response{{else}}responses{{end}}
+      {{- if .FilterQ}} · <strong>{{.FilteredCount}}</strong> matching filter{{end}}
+      · <a href="/s/{{.Survey.Slug}}" target="_blank" rel="noopener" class="slug-link">/s/{{.Survey.Slug}}</a>
+    </p>
+  </div>
+  <div class="page-head-actions">
+    {{- if .CanEdit}}
+    <a href="/surveys/{{.Survey.ID}}/edit" class="btn btn-secondary">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#pencil"></use></svg>
+      <span>Edit survey</span>
+    </a>
+    {{- end}}
+    <a href="{{.ExportCSVURL}}" class="btn btn-primary">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#download"></use></svg>
+      <span>Export CSV</span>
+    </a>
+  </div>
+</div>
+
+{{- if .FilterGroups}}
+<div class="filter-bar" aria-label="Filter responses by decision branch">
+  <div class="filter-bar-head">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#filter"></use></svg>
+    <span>Filter by Branch Decision</span>
+  </div>
+  <div class="filter-pills">
+    <a href="{{.ClearFilterURL}}" class="filter-pill{{if eq .FilterQ ""}} is-active{{end}}">
+      <span>All Responses</span>
+      <span class="filter-pill-count">{{.Survey.ResponseCount}}</span>
+    </a>
+    {{- range .FilterGroups}}
+      {{- range .Options}}
+      <a href="{{.URL}}" class="filter-pill{{if .Active}} is-active{{end}}">
+        <span>{{.Value}}</span>
+        <span class="filter-pill-count">{{.Count}}</span>
+      </a>
+      {{- end}}
+    {{- end}}
+  </div>
+</div>
+{{- end}}
+
+<div class="segmented-tabs" role="tablist" aria-label="Response views" data-segmented-tabs>
+  <span class="segmented-thumb" aria-hidden="true"></span>
+  <a href="{{.SummaryTabURL}}" class="segmented-tab{{if eq .View "summary"}} is-active{{end}}" role="tab" aria-selected="{{if eq .View "summary"}}true{{else}}false{{end}}">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#bar-chart-3"></use></svg>
+    <span>Summary</span>
+  </a>
+  <a href="{{.TableTabURL}}" class="segmented-tab{{if eq .View "table"}} is-active{{end}}" role="tab" aria-selected="{{if eq .View "table"}}true{{else}}false{{end}}">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#table"></use></svg>
+    <span>Responses Table</span>
+  </a>
+</div>
+
+{{- if eq .FilteredCount 0}}
+<div class="card empty-state">
+  <svg class="icon icon-lg muted" style="width:36px;height:36px;" aria-hidden="true"><use href="/static/lucide.svg#bar-chart-3"></use></svg>
+  {{- if .FilterQ}}
+  <h2>No matching responses</h2>
+  <p class="muted">No respondents selected "{{.FilterV}}" yet.</p>
+  <a href="{{.ClearFilterURL}}" class="btn btn-secondary">Show all responses</a>
+  {{- else}}
+  <h2>No responses yet</h2>
+  <p class="muted">Share your public link to start collecting feedback.</p>
+  <button type="button" class="btn btn-primary" data-copy-url="/s/{{.Survey.Slug}}">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#copy"></use></svg>
+    <span data-copy-label>Copy public link</span>
+  </button>
+  {{- end}}
+</div>
+{{- else if eq .View "summary"}}
+<div class="stack-cards">
+  {{- range .Analytics.Sections}}
+  <div class="summary-section-block">
+    {{- if gt (len $.Survey.Sections) 1}}
+    <div class="summary-section-heading">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#layers"></use></svg>
+      <span>{{.Section.Title}}</span>
+    </div>
+    {{- end}}
+
+    {{- range .Questions}}
+    <section class="card">
+      <div class="summary-q-head">
+        <div>
+          <h2>{{.Question.Label}}</h2>
+          <p class="muted">{{.AnsweredCount}} of {{$.Analytics.TotalResponses}} answered</p>
+        </div>
+        {{- if .IsRating}}
+        <div class="avg-pill">
+          <span class="avg-label">Average</span>
+          <strong class="avg-value">{{fmtScore .AverageScore}}</strong>
+          <span class="avg-scale">/ {{if eq .Question.RatingScale "nps10"}}10{{else}}5{{end}}</span>
+        </div>
+        {{- end}}
+      </div>
+
+      {{- if .IsChartable}}
+      <div class="bar-chart">
+        {{- range .Bars}}
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span class="bar-label">{{.Label}}</span>
+            <span class="bar-stats">{{.Count}} ({{fmtPct .Percent}})</span>
+          </div>
+          <div class="bar-track" aria-hidden="true">
+            <div class="bar-fill" style="--bar-w: {{fmtPct .Percent}};"></div>
+          </div>
+        </div>
+        {{- end}}
+      </div>
+      {{- else}}
+        {{- if not .TextSamples}}
+        <p class="muted">No text responses yet.</p>
+        {{- else}}
+        <ul class="text-answers">
+          {{- range .TextSamples}}
+          <li>{{.}}</li>
+          {{- end}}
+        </ul>
+        {{- end}}
+      {{- end}}
+    </section>
+    {{- end}}
+  </div>
+  {{- end}}
+</div>
+{{- else}}
+<section class="card">
+  <div tabindex="0" role="region" aria-label="Survey responses table" class="table-wrapper">
+    <table class="responses-table" style="--label-1: 'ID'; --label-2: 'Submitted';{{if .HasBranching}} --label-3: 'Path Taken';{{end}}{{range $i, $q := .AllQuestions}} --label-{{if $.HasBranching}}{{add $i 4}}{{else}}{{add $i 3}}{{end}}: '{{$q.Label}}';{{end}}">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Submitted</th>
+          {{- if .HasBranching}}
+          <th>Path Taken</th>
+          {{- end}}
+          {{- range .AllQuestions}}
+          <th>{{.Label}}</th>
+          {{- end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row">#{{.ID}}</th>
+          <td class="nowrap muted">{{fmtTime .SubmittedAt}}</td>
+          {{- if $.HasBranching}}
+          <td class="path-cell">{{.PathTaken}}</td>
+          {{- end}}
+          {{- range .Cells}}
+          <td>{{if .}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+
+  {{- if gt .TotalPages 1}}
+  <nav class="pagination" aria-label="Response pages">
+    {{- if .HasPrev}}
+    <a href="{{.PrevPageURL}}" class="btn btn-secondary btn-sm">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-left"></use></svg>
+      <span>Previous</span>
+    </a>
+    {{- else}}
+    <span class="btn btn-secondary btn-sm is-disabled" aria-disabled="true">Previous</span>
+    {{- end}}
+    <span class="muted">Page {{.Page}} of {{.TotalPages}}</span>
+    {{- if .HasNext}}
+    <a href="{{.NextPageURL}}" class="btn btn-secondary btn-sm">
+      <span>Next</span>
+      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-right"></use></svg>
+    </a>
+    {{- else}}
+    <span class="btn btn-secondary btn-sm is-disabled" aria-disabled="true">Next</span>
+    {{- end}}
+  </nav>
+  {{- end}}
+</section>
+{{- end}}
+{{end}}

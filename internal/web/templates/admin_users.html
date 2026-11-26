@@ -1,0 +1,479 @@
+{{define "content"}}
+<div
+  data-payload="{{.UsersPayloadJSON}}"
+  x-data="usersAdmin($el.dataset.payload)"
+  @keydown.escape.window="closeMenu()"
+>
+  <div class="page-head">
+    <div>
+      <h1>Users &amp; Invitations</h1>
+      <p class="muted">Manage team access, roles, and pending invitations.</p>
+    </div>
+    <div class="page-head-actions">
+      <a href="/admin/settings" class="btn btn-secondary btn-sm">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#mail"></use></svg>
+        <span>Email: {{if .EmailConfigured}}Configured{{else}}Not configured{{end}}</span>
+      </a>
+      <button type="button" class="btn btn-primary" @click="openInviteModal()">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#plus"></use></svg>
+        <span>Invite user</span>
+      </button>
+    </div>
+  </div>
+
+  {{- if .GeneratedLink}}
+  <section class="card link-banner" role="status" aria-live="polite" x-show="bannerOpen">
+    <div class="link-banner-head">
+      <div>
+        <div class="link-banner-title-row">
+          <svg class="icon" aria-hidden="true"><use href="/static/lucide.svg#link-2"></use></svg>
+          <h2>{{.GeneratedLink.Title}}</h2>
+          <span class="badge badge-neutral">{{.GeneratedLink.ExpiresText}}</span>
+          {{- if .GeneratedLink.Role}}
+          <span class="badge {{if eq .GeneratedLink.Role "admin"}}badge-active{{else}}badge-neutral{{end}}">Role: {{.GeneratedLink.Role}}</span>
+          {{- end}}
+        </div>
+        <p class="muted">
+          For <strong>{{.GeneratedLink.Email}}</strong>.
+          {{- if .GeneratedLink.EmailSent}}
+            Email sent via Resend — you can also copy the link below.
+          {{- else if .GeneratedLink.EmailWarning}}
+            <span class="text-warn">{{.GeneratedLink.EmailWarning}}</span>
+          {{- else}}
+            Email is not configured — copy and share this link securely.
+          {{- end}}
+        </p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon" aria-label="Dismiss link banner" @click="bannerOpen = false">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#x"></use></svg>
+      </button>
+    </div>
+    <div class="link-copy-row">
+      <input
+        type="text"
+        readonly
+        value="{{.GeneratedLink.URL}}"
+        aria-label="Generated single-use link"
+        class="link-copy-input"
+        @click="$el.select()"
+      >
+      <button
+        type="button"
+        class="btn btn-primary"
+        data-copy-text="{{.GeneratedLink.URL}}"
+        data-copy-toast="{{.GeneratedLink.CopyLabel}} copied to clipboard"
+      >
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#copy"></use></svg>
+        <span data-copy-label>Copy Link</span>
+      </button>
+    </div>
+  </section>
+  {{- end}}
+
+  <!-- Compact 4-Metric Stats Strip -->
+  <section class="stats-strip" aria-label="User capacity summary">
+    <div class="stat-cell">
+      <span class="stat-label">Slots Used</span>
+      <strong class="stat-value">{{.UsedSlots}} / {{.MaxUsers}}</strong>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-label">Active Users</span>
+      <strong class="stat-value">{{.ActiveCount}}</strong>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-label">Admins</span>
+      <strong class="stat-value">{{.AdminCount}}</strong>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-label">Pending Invites</span>
+      <strong class="stat-value">{{.PendingCount}}</strong>
+    </div>
+  </section>
+
+  <!-- Full-Width Searchable / Filterable / Paginated Directory Card -->
+  <section class="directory-card" aria-label="Team directory">
+    <div class="directory-toolbar">
+      <div class="search-input-wrap">
+        <svg class="icon icon-sm search-icon" aria-hidden="true"><use href="/static/lucide.svg#search"></use></svg>
+        <input
+          type="search"
+          class="search-input"
+          placeholder="Search by name or email..."
+          aria-label="Search users and invites by name or email"
+          x-model="search"
+          @input="page = 1; closeMenu()"
+        >
+      </div>
+
+      <div class="filter-pill-group" role="group" aria-label="Filter directory">
+        <button type="button" class="dir-filter-pill" :class="{ 'is-active': filter === 'all' }" @click="setFilter('all')">
+          <span>All</span>
+          <span class="filter-pill-count" x-text="counts.all">{{add .ActiveCount .PendingCount}}</span>
+        </button>
+        <button type="button" class="dir-filter-pill" :class="{ 'is-active': filter === 'admins' }" @click="setFilter('admins')">
+          <span>Admins</span>
+          <span class="filter-pill-count" x-text="counts.admins">{{.AdminCount}}</span>
+        </button>
+        <button type="button" class="dir-filter-pill" :class="{ 'is-active': filter === 'members' }" @click="setFilter('members')">
+          <span>Members</span>
+          <span class="filter-pill-count" x-text="counts.members">{{.MemberCount}}</span>
+        </button>
+        <button type="button" class="dir-filter-pill" :class="{ 'is-active': filter === 'pending' }" @click="setFilter('pending')">
+          <span>Pending Invites</span>
+          <span class="filter-pill-count" x-text="counts.pending">{{.PendingCount}}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="directory-head-row" aria-hidden="true">
+      <span>User</span>
+      <span>Role</span>
+      <span>Status / Date</span>
+      <span class="sr-only">Actions</span>
+    </div>
+
+    <div class="directory-list">
+      <template x-for="row in paginatedRows" :key="row.key">
+        <div class="directory-row">
+          <div class="dir-user-cell">
+            <span
+              class="avatar-circle"
+              :class="row.kind === 'invite' ? 'avatar-pending' : (row.role === 'admin' ? 'avatar-admin' : 'avatar-member')"
+              aria-hidden="true"
+              x-text="row.initials"
+            ></span>
+            <div class="dir-user-main">
+              <div class="dir-user-text">
+                <div class="dir-name-line">
+                  <span class="dir-email" x-text="row.displayName"></span>
+                  <span class="badge badge-neutral" x-show="row.isSelf">You</span>
+                  <span class="badge badge-pending" x-show="row.kind === 'invite'">Pending</span>
+                </div>
+                <span class="dir-subemail" x-show="row.hasName" x-text="row.email"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="dir-role-cell">
+            <span
+              class="badge"
+              :class="row.role === 'admin' ? 'badge-active' : 'badge-neutral'"
+              x-text="row.roleLabel"
+            ></span>
+          </div>
+
+          <div class="dir-date-cell">
+            <span class="muted small-meta" :title="row.dateTitle" x-text="row.dateText"></span>
+          </div>
+
+          <div class="dir-actions-cell">
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon"
+              :aria-label="`Actions for ${row.displayName}`"
+              :aria-expanded="openRow && openRow.key === row.key ? 'true' : 'false'"
+              @click.stop="toggleMenu(row, $el)"
+            >
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#more-horizontal"></use></svg>
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <div class="directory-empty" x-show="totalFiltered === 0" x-cloak>
+        <p class="muted">No matching users or invitations.</p>
+        <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters()">Reset filters</button>
+      </div>
+    </div>
+
+    <div class="directory-footer">
+      <span class="muted small-meta" x-text="totalFiltered === 0 ? 'Showing 0 results' : `Showing ${rangeStart}–${rangeEnd} of ${totalFiltered}`"></span>
+      <div class="page-controls" x-show="totalPages > 1">
+        <button type="button" class="page-btn" :disabled="currentPage <= 1" @click="goToPage(currentPage - 1)">Previous</button>
+        <template x-for="p in pageNumbers" :key="p">
+          <button
+            type="button"
+            class="page-btn"
+            :class="{ 'is-active': currentPage === p }"
+            @click="goToPage(p)"
+            x-text="p"
+          ></button>
+        </template>
+        <button type="button" class="page-btn" :disabled="currentPage >= totalPages" @click="goToPage(currentPage + 1)">Next</button>
+      </div>
+    </div>
+  </section>
+
+  {{- if .UnassignedSurveys}}
+  <section class="card unassigned-card">
+    <div class="card-header">
+      <h2>Unassigned surveys</h2>
+      <p class="muted">Surveys kept from deleted user accounts. Assign a new owner below.</p>
+    </div>
+    <div tabindex="0" role="region" aria-label="Unassigned surveys" class="table-wrapper">
+      <table style="--label-1: 'Survey'; --label-2: 'Responses'; --label-3: 'Assign Owner';">
+        <thead>
+          <tr>
+            <th>Survey</th>
+            <th>Responses</th>
+            <th>Assign Owner</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{- range .UnassignedSurveys}}
+          <tr>
+            <th scope="row">
+              <a href="/surveys/{{.ID}}/edit">{{.Title}}</a>
+            </th>
+            <td class="muted">{{.ResponseCount}}</td>
+            <td>
+              <form action="/surveys/{{.ID}}/owner" method="POST" class="reassign-inline">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="return_to" value="admin_users">
+                <select name="owner_id" aria-label="Assign owner for {{.Title}}" required>
+                  <option value="">Select user...</option>
+                  {{- range $.Users}}
+                  <option value="{{.ID}}">{{.DisplayLabel}} ({{.Role}})</option>
+                  {{- end}}
+                </select>
+                <button type="submit" class="btn btn-secondary btn-sm">Assign</button>
+              </form>
+            </td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{- end}}
+
+  <!-- Unclipped Floating Row Actions Menu (fixed viewport coordinates, auto-flips near bottom edge) -->
+  <div
+    class="row-menu-popover"
+    x-show="openRow !== null"
+    x-cloak
+    :style="menuStyle"
+    @click.outside="closeMenu()"
+  >
+    <template x-if="openRow && openRow.kind === 'user'">
+      <div class="row-menu-group">
+        <button
+          type="button"
+          class="row-menu-item"
+          @click.stop="openEditNameModal(openRow)"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#pencil"></use></svg>
+          <span>Edit Name</span>
+        </button>
+
+        <button
+          type="button"
+          class="row-menu-item"
+          x-show="openRow.role !== 'admin'"
+          @click="submitPost(openRow.roleAction, { role: 'admin' })"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#shield"></use></svg>
+          <span>Promote to Admin</span>
+        </button>
+
+        <button
+          type="button"
+          class="row-menu-item"
+          x-show="openRow.role === 'admin'"
+          :disabled="!openRow.canDemote"
+          :title="!openRow.canDemote ? 'At least one admin must remain' : ''"
+          @click="submitPost(openRow.roleAction, { role: 'member' })"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#user"></use></svg>
+          <span>Demote to Member</span>
+        </button>
+
+        <button
+          type="button"
+          class="row-menu-item"
+          @click="submitPost(openRow.resetAction)"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#key-round"></use></svg>
+          <span>Generate Reset Link</span>
+        </button>
+
+        <div class="row-menu-divider" x-show="openRow.canDelete"></div>
+
+        <button
+          type="button"
+          class="row-menu-item row-menu-item-danger"
+          x-show="openRow.canDelete"
+          @click="submitPost(openRow.deleteAction, null, `Delete user ${openRow.displayName}? Any surveys they own will become unassigned.`)"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+          <span>Delete User</span>
+        </button>
+      </div>
+    </template>
+
+    <template x-if="openRow && openRow.kind === 'invite'">
+      <div class="row-menu-group">
+        <button
+          type="button"
+          class="row-menu-item"
+          x-show="openRow.inviteUrl"
+          @click="copyText(openRow.inviteUrl, 'Invite link copied to clipboard')"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#copy"></use></svg>
+          <span>Copy Invite Link</span>
+        </button>
+
+        <button
+          type="button"
+          class="row-menu-item"
+          @click="submitPost(openRow.regenAction)"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#refresh-cw"></use></svg>
+          <span x-text="openRow.inviteUrl ? 'Regenerate Link' : 'Regenerate & Copy Link'"></span>
+        </button>
+
+        <div class="row-menu-divider"></div>
+
+        <button
+          type="button"
+          class="row-menu-item row-menu-item-danger"
+          @click="submitPost(openRow.revokeAction, null, `Revoke invitation for ${openRow.email}?`)"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+          <span>Revoke Invite</span>
+        </button>
+      </div>
+    </template>
+  </div>
+
+  <!-- Centered Native Modal Dialog for Editing User Name -->
+  <dialog id="edit-name-dialog" x-ref="editNameDialog" class="modal-dialog" closedby="any" aria-labelledby="edit-name-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="edit-name-modal-title">Edit display name</h2>
+          <p class="muted small-meta" x-text="editingUser ? editingUser.email : ''"></p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" aria-label="Close modal" @click="closeEditNameModal()">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#x"></use></svg>
+        </button>
+      </div>
+
+      <form :action="editingUser ? editingUser.nameAction : ''" method="POST" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <div class="field">
+          <label for="edit-user-name">Full name</label>
+          <input
+            type="text"
+            id="edit-user-name"
+            name="name"
+            x-model="editNameValue"
+            placeholder="e.g. Jane Doe"
+            autocomplete="name"
+          >
+          <span class="hint">Leave blank to fall back to the user's email address.</span>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" @click="closeEditNameModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save name</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Centered Native Modal Dialog for Inviting Users (light-dismiss + Esc + scroll containment) -->
+  <dialog x-ref="inviteDialog" class="modal-dialog" closedby="any" aria-labelledby="invite-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="invite-modal-title">Invite user</h2>
+          <p class="muted small-meta">7-day single-use magic invite link ({{.UsedSlots}} / {{.MaxUsers}} slots used).</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" aria-label="Close modal" @click="closeInviteModal()">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#x"></use></svg>
+        </button>
+      </div>
+
+      {{- if .AtLimit}}
+      <div class="alert alert-error" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+        <span>Workspace limit reached ({{.MaxUsers}}/{{.MaxUsers}}). Delete a user or revoke a pending invite to free a slot.</span>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" @click="closeInviteModal()">Close</button>
+      </div>
+      {{- else}}
+      <form action="/admin/users/invite" method="POST" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <div class="field">
+          <label for="invite-name">Full name</label>
+          <input
+            type="text"
+            id="invite-name"
+            name="name"
+            value="{{.InviteName}}"
+            placeholder="e.g. Jane Doe"
+            autocomplete="off"
+            enterkeyhint="next"
+          >
+        </div>
+
+        <div class="field">
+          <label for="invite-email">Invitee email <span class="req-mark" aria-hidden="true">*</span></label>
+          <input
+            type="email"
+            id="invite-email"
+            name="email"
+            value="{{.InviteEmail}}"
+            placeholder="teammate@example.com"
+            autocomplete="off"
+            spellcheck="false"
+            enterkeyhint="next"
+            data-error="invite-email-err"
+            required
+          >
+          <div id="invite-email-err" class="error-msg">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+            <span>Please enter a valid email address.</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="invite-role">Role</label>
+          <select id="invite-role" name="role">
+            <option value="member"{{if ne .InviteRole "admin"}} selected{{end}}>Member (own &amp; shared surveys)</option>
+            <option value="admin"{{if eq .InviteRole "admin"}} selected{{end}}>Admin (users, settings &amp; all surveys)</option>
+          </select>
+        </div>
+
+        <p class="hint">
+          {{- if .EmailConfigured}}
+          We'll email the invite link automatically via Resend and show a copyable backup link.
+          {{- else}}
+          Email isn't configured yet — a copyable 7-day invite link will appear for you to share.
+          {{- end}}
+        </p>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" @click="closeInviteModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">
+            {{- if .EmailConfigured}}
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#send"></use></svg>
+            <span>Send invite</span>
+            {{- else}}
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#link-2"></use></svg>
+            <span>Create invite link</span>
+            {{- end}}
+          </button>
+        </div>
+      </form>
+      {{- end}}
+    </div>
+  </dialog>
+</div>
+
+<script src="/static/users-admin.js?v={{.AssetVersion}}" defer></script>
+{{end}}

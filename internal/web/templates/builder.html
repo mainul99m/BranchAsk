@@ -1,0 +1,706 @@
+{{define "content"}}
+<div
+  data-payload="{{.PayloadJSON}}"
+  x-data="surveyBuilder($el.dataset.payload)"
+  @keydown.escape.window="closeAllAddMenus()"
+>
+  <div class="page-head">
+    <div>
+      <h1>{{if .IsEdit}}Edit survey{{else}}New survey{{end}}</h1>
+      {{- if .IsEdit}}
+      <p class="muted">
+        Public link:
+        <a href="/s/{{.Slug}}" target="_blank" rel="noopener" class="slug-link">/s/{{.Slug}}</a>
+        <button type="button" class="btn btn-ghost btn-xs" data-copy-url="/s/{{.Slug}}">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#copy"></use></svg>
+          <span data-copy-label>Copy link</span>
+        </button>
+      </p>
+      {{- else}}
+      <p class="muted">Organize questions into sections with conditional branching and test the live flow on the right.</p>
+      {{- end}}
+    </div>
+    <div class="page-head-actions">
+      <a href="/" class="btn btn-secondary">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-left"></use></svg>
+        <span>Back to surveys</span>
+      </a>
+      {{- if .IsEdit}}
+      <a href="/surveys/{{.SurveyID}}/responses" class="btn btn-secondary">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#bar-chart-3"></use></svg>
+        <span>Responses</span>
+      </a>
+      {{- if .CanManageShares}}
+      <a href="#sharing" class="btn btn-secondary">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#share-2"></use></svg>
+        <span>Share</span>
+      </a>
+      {{- end}}
+      {{- end}}
+    </div>
+  </div>
+
+  <div class="builder-split">
+    <!-- Left Panel: Section-Based Form Editor -->
+    <form
+      id="builder-form"
+      action="{{if .IsEdit}}/surveys/{{.SurveyID}}/edit{{else}}/surveys/new{{end}}"
+      method="POST"
+      class="builder-editor-col"
+      data-custom-submit="true"
+      @submit="handleSubmit($event)"
+      @input="clearBuilderError()"
+      @change="clearBuilderError()"
+    >
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="schema_json" id="schema-json-input" x-ref="schemaInput" value="">
+
+      <section class="card">
+        <div class="card-header row-between">
+          <h2>Survey details</h2>
+          <label class="switch-label" for="survey-active">
+            <input type="checkbox" id="survey-active" name="is_active" value="1" class="switch-input" x-model="isActive">
+            <span class="switch-track" aria-hidden="true"></span>
+            <span x-text="isActive ? 'Active' : 'Closed'">Active</span>
+          </label>
+        </div>
+
+        <div class="stack-form">
+          <div class="field">
+            <label for="survey-title">Title <span class="req-mark" aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="survey-title"
+              name="title"
+              x-model="title"
+              placeholder="e.g. Product Feedback Q4"
+              maxlength="160"
+              data-error="survey-title-err"
+              required
+            >
+            <div id="survey-title-err" class="error-msg">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+              <span>Survey title is required.</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="survey-desc">Welcome description <span class="muted">(optional)</span></label>
+            <textarea
+              id="survey-desc"
+              name="description"
+              rows="2"
+              maxlength="1000"
+              x-model="description"
+              placeholder="If set, respondents see a welcome card before the first question."
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <div class="alert alert-error" role="alert" x-show="builderError !== ''" x-cloak>
+        <svg class="icon" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+        <span x-text="builderError"></span>
+      </div>
+
+      <!-- Section Cards -->
+      <template x-for="(sec, sIdx) in sections" :key="sec.id">
+        <section class="section-card">
+          <div class="section-card-head">
+            <div class="section-badge-row">
+              <span class="section-index-badge">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#layers"></use></svg>
+                <span x-text="`Section ${sIdx + 1}`"></span>
+              </span>
+              <span
+                class="badge"
+                :class="isBranchTarget(sec.id) ? 'badge-branch' : 'badge-neutral'"
+              >
+                <svg class="icon icon-sm" x-show="isBranchTarget(sec.id)" aria-hidden="true"><use href="/static/lucide.svg#git-branch"></use></svg>
+                <span x-text="isBranchTarget(sec.id) ? 'Branch Target' : 'Main Path'"></span>
+              </span>
+            </div>
+
+            <div class="accordion-actions">
+              <button type="button" class="btn btn-ghost btn-icon" title="Move section up" aria-label="Move section up" :disabled="sIdx === 0" @click="moveSectionUp(sIdx)">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#chevron-up"></use></svg>
+              </button>
+              <button type="button" class="btn btn-ghost btn-icon" title="Move section down" aria-label="Move section down" :disabled="sIdx === sections.length - 1" @click="moveSectionDown(sIdx)">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#chevron-down"></use></svg>
+              </button>
+              <button type="button" class="btn btn-danger-ghost btn-icon" title="Delete section" aria-label="Delete section" :disabled="sections.length <= 1" @click="removeSection(sIdx)">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="section-meta-grid">
+            <div class="field">
+              <label :for="`sec-title-${sIdx}`">Section title</label>
+              <input
+                type="text"
+                :id="`sec-title-${sIdx}`"
+                x-model="sec.title"
+                placeholder="e.g. Bug Report"
+                maxlength="120"
+              >
+            </div>
+            <div class="field">
+              <label :for="`sec-desc-${sIdx}`">Section description <span class="muted">(optional)</span></label>
+              <input
+                type="text"
+                :id="`sec-desc-${sIdx}`"
+                x-model="sec.description"
+                placeholder="Optional section subtitle"
+                maxlength="300"
+              >
+            </div>
+          </div>
+
+          <!-- Questions inside Section -->
+          <div class="accordion-list">
+            <template x-for="(q, qIdx) in sec.questions" :key="q.id">
+              <div class="accordion-card" :class="{ 'is-open': q._open }">
+                <div class="accordion-head">
+                  <button
+                    type="button"
+                    class="accordion-trigger"
+                    :aria-expanded="q._open ? 'true' : 'false'"
+                    @click="toggleOpen(sIdx, qIdx)"
+                  >
+                    <svg class="icon icon-sm muted" aria-hidden="true"><use href="/static/lucide.svg#grip-vertical"></use></svg>
+                    <span class="badge badge-type">
+                      <svg class="icon icon-sm" aria-hidden="true"><use :href="`/static/lucide.svg#${typeIcon(q.type)}`"></use></svg>
+                      <span x-text="typeLabel(q.type)"></span>
+                    </span>
+                    <span class="badge badge-branch" x-show="q.type === 'single_choice' && q._branching" x-cloak>
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#git-branch"></use></svg>
+                      <span>Branching</span>
+                    </span>
+                    <span class="accordion-title-text" x-text="q.label.trim() || `Untitled question ${qIdx + 1}`"></span>
+                  </button>
+
+                  <div class="accordion-actions">
+                    <button type="button" class="btn btn-ghost btn-icon" title="Move up" aria-label="Move question up" :disabled="qIdx === 0" @click="moveQuestionUp(sIdx, qIdx)">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#chevron-up"></use></svg>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-icon" title="Move down" aria-label="Move question down" :disabled="qIdx === sec.questions.length - 1" @click="moveQuestionDown(sIdx, qIdx)">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#chevron-down"></use></svg>
+                    </button>
+                    <button type="button" class="btn btn-danger-ghost btn-icon" title="Delete question" aria-label="Delete question" :disabled="sec.questions.length <= 1" @click="removeQuestion(sIdx, qIdx)">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-icon" aria-label="Toggle question details" @click="toggleOpen(sIdx, qIdx)">
+                      <svg class="icon icon-sm accordion-chevron" aria-hidden="true"><use href="/static/lucide.svg#chevron-down"></use></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="accordion-panel">
+                  <div class="accordion-inner">
+                    <div class="accordion-body">
+                      <div class="builder-row">
+                        <div class="field">
+                          <label :for="`q-label-${sIdx}-${qIdx}`">Question prompt</label>
+                          <input
+                            type="text"
+                            :id="`q-label-${sIdx}-${qIdx}`"
+                            x-model="q.label"
+                            placeholder="Ask your question..."
+                            @focus="focusPreviewQuestionById(q.id)"
+                          >
+                        </div>
+
+                        <div class="field">
+                          <label :for="`q-type-${sIdx}-${qIdx}`">Type</label>
+                          <select :id="`q-type-${sIdx}-${qIdx}`" x-model="q.type" @change="onTypeChange(q); focusPreviewQuestionById(q.id)">
+                            <template x-for="(meta, key) in typeMeta" :key="key">
+                              <option :value="key" x-text="meta.label" :selected="q.type === key"></option>
+                            </template>
+                          </select>
+                        </div>
+                      </div>
+
+                      <!-- Single Choice Branch Toggle -->
+                      <template x-if="q.type === 'single_choice'">
+                        <div class="branch-toggle-box">
+                          <label class="switch-label" :for="`q-branch-${sIdx}-${qIdx}`">
+                            <input
+                              type="checkbox"
+                              :id="`q-branch-${sIdx}-${qIdx}`"
+                              class="switch-input"
+                              x-model="q._branching"
+                              @change="onToggleBranching(sec, q)"
+                            >
+                            <span class="switch-track" aria-hidden="true"></span>
+                            <span>Go to section based on answer</span>
+                          </label>
+                          <span class="hint" x-show="q._branching && availableTargetSections(sIdx).length === 0">Add another section below to route answers to it.</span>
+                        </div>
+                      </template>
+
+                      <!-- Choice Options (+ optional branch target selector) -->
+                      <template x-if="needsOptions(q.type)">
+                        <div class="builder-options">
+                          <span class="hint">Options</span>
+                          <template x-for="(oi, optIdx) in q.optItems" :key="optIdx">
+                            <div :class="(q.type === 'single_choice' && q._branching) ? 'branch-rule-row' : 'option-row'">
+                              <input
+                                type="text"
+                                x-model="oi.text"
+                                :placeholder="`Option ${optIdx + 1}`"
+                                :aria-label="`Option ${optIdx + 1}`"
+                                @focus="focusPreviewQuestionById(q.id)"
+                              >
+                              <template x-if="q.type === 'single_choice' && q._branching">
+                                <select
+                                  class="branch-target-select"
+                                  x-model="oi.target"
+                                  :aria-label="`Route for option ${optIdx + 1}`"
+                                  @change="prunePreviewAnswers()"
+                                >
+                                  <option value="">Continue to next main section</option>
+                                  <template x-for="target in availableTargetSections(sIdx)" :key="target.id">
+                                    <option
+                                      :value="target.id"
+                                      x-text="`Go to Section ${target.idx + 1}: ${target.title}`"
+                                      :selected="oi.target === target.id"
+                                    ></option>
+                                  </template>
+                                </select>
+                              </template>
+                              <button
+                                type="button"
+                                class="btn btn-ghost btn-icon"
+                                aria-label="Remove option"
+                                :disabled="q.optItems.length <= 1"
+                                @click="removeOption(q, optIdx)"
+                              >
+                                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#x"></use></svg>
+                              </button>
+                            </div>
+                          </template>
+                          <button type="button" class="btn btn-secondary btn-xs" style="align-self:flex-start;" @click="addOption(q)">
+                            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#plus"></use></svg>
+                            <span>Add option</span>
+                          </button>
+                        </div>
+                      </template>
+
+                      <!-- Rating Scale -->
+                      <template x-if="q.type === 'rating'">
+                        <div class="field">
+                          <label :for="`q-scale-${sIdx}-${qIdx}`">Rating scale</label>
+                          <select :id="`q-scale-${sIdx}-${qIdx}`" x-model="q.ratingScale" @change="focusPreviewQuestionById(q.id)">
+                            <option value="stars5">1–5 Stars</option>
+                            <option value="nps10">1–10 NPS</option>
+                          </select>
+                        </div>
+                      </template>
+
+                      <div class="field-inline">
+                        <label class="switch-label" :for="`q-req-${sIdx}-${qIdx}`">
+                          <input type="checkbox" :id="`q-req-${sIdx}-${qIdx}`" class="switch-input" x-model="q.required">
+                          <span class="switch-track" aria-hidden="true"></span>
+                          <span>Required</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- Per-Section + Add Question Popover Menu -->
+          <div class="add-menu-wrap" style="margin-block-start:0.25rem;" @click.outside="sec._addMenuOpen = false">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              aria-haspopup="menu"
+              :aria-expanded="sec._addMenuOpen ? 'true' : 'false'"
+              @click="sec._addMenuOpen = !sec._addMenuOpen"
+            >
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#plus"></use></svg>
+              <span>Add Question</span>
+            </button>
+
+            <div class="type-popover" role="menu" x-show="sec._addMenuOpen" x-cloak>
+              <template x-for="(meta, key) in typeMeta" :key="key">
+                <button type="button" class="type-popover-item" role="menuitem" @click="addQuestion(sIdx, key)">
+                  <span class="type-popover-icon" aria-hidden="true">
+                    <svg class="icon icon-sm"><use :href="`/static/lucide.svg#${meta.icon}`"></use></svg>
+                  </span>
+                  <span>
+                    <span class="type-popover-title" x-text="meta.label"></span>
+                    <span class="type-popover-desc" x-text="meta.desc"></span>
+                  </span>
+                </button>
+              </template>
+            </div>
+          </div>
+        </section>
+      </template>
+
+      <div class="builder-footer" style="justify-content:space-between; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" @click="addSection()">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#layers"></use></svg>
+          <span>+ Add Section</span>
+        </button>
+
+        <button
+          type="submit"
+          class="btn btn-primary"
+          :disabled="submitting"
+          :aria-busy="submitting ? 'true' : 'false'"
+        >
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#check"></use></svg>
+          <span x-text="submitting ? '{{if .IsEdit}}Saving...{{else}}Creating...{{end}}' : '{{if .IsEdit}}Save changes{{else}}Create survey{{end}}'">{{if .IsEdit}}Save changes{{else}}Create survey{{end}}</span>
+        </button>
+      </div>
+    </form>
+
+    <!-- Right Panel: Sticky Live Preview -->
+    <aside class="builder-preview-col" aria-label="Live survey preview">
+      <div class="preview-frame">
+        <div class="preview-topbar">
+          <span class="preview-badge">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#sparkles"></use></svg>
+            <span>Live Preview</span>
+          </span>
+          <button type="button" class="btn btn-ghost btn-xs" @click="resetPreview()">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#rotate-ccw"></use></svg>
+            <span>Restart</span>
+          </button>
+        </div>
+
+        <div class="fb-card" :class="{ 'fb-shake': previewShake }">
+          <div class="fb-progress-track">
+            <div class="fb-progress-fill" :style="`width: ${previewProgressPct}%`"></div>
+          </div>
+
+          <div class="fb-card-body">
+            <!-- Preview Thank You -->
+            <template x-if="previewDone">
+              <div class="card-state" style="margin:0;padding:1.5rem 0.5rem;box-shadow:none;border:0;">
+                <svg class="thanks-svg" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+                  <circle class="thanks-circle" cx="26" cy="26" r="24" stroke="currentColor" stroke-width="2.5"/>
+                  <path class="thanks-check" d="M16 27l7 7 13-14" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <h2>Thank you for your feedback</h2>
+                <p class="muted" x-text="`Your response to ${title.trim() || 'Untitled Survey'} has been recorded.`"></p>
+              </div>
+            </template>
+
+            <!-- Preview Welcome Screen -->
+            <template x-if="!previewDone && previewStep === -1">
+              <div class="fb-welcome">
+                <div class="fb-time-badge">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#clock"></use></svg>
+                  <span x-text="previewEstimatedTime()"></span>
+                </div>
+                <h2 class="fb-welcome-title" style="font-size:1.3rem;" x-text="title.trim() || 'Untitled Survey'"></h2>
+                <p class="fb-welcome-desc" x-text="description"></p>
+                <div class="fb-footer" style="border-top:0;padding-block-start:0.25rem;margin-block-start:0.25rem;">
+                  <button type="button" class="btn btn-primary btn-sm" @click="previewStep = 0">
+                    <span>Start</span>
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-right"></use></svg>
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <!-- Preview Question Step -->
+            <template x-if="!previewDone && previewCurrent">
+              <div>
+                <div class="fb-step-head">
+                  <span
+                    class="fb-section-pill"
+                    x-show="previewCurrentSection && previewCurrentSection.title.trim() !== ''"
+                    x-text="previewCurrentSection ? previewCurrentSection.title.trim() : ''"
+                  ></span>
+                  <span class="fb-step-counter" x-text="`Question ${previewStep + 1} of ${previewActiveSteps.length}`"></span>
+                  <div class="fb-question-title" style="font-size:1.1rem;">
+                    <span x-text="previewCurrent.label.trim() || `Untitled question ${previewStep + 1}`"></span>
+                    <span class="req-mark" x-show="Boolean(previewCurrent.required)" aria-hidden="true"> *</span>
+                  </div>
+                </div>
+
+                <template x-if="previewCurrent.type === 'short_text'">
+                  <input type="text" placeholder="Type your answer..." x-model="previewValues[previewCurrent.id]" @input="previewError = ''">
+                </template>
+
+                <template x-if="previewCurrent.type === 'long_text'">
+                  <textarea rows="3" placeholder="Share your thoughts..." x-model="previewValues[previewCurrent.id]" @input="previewError = ''"></textarea>
+                </template>
+
+                <template x-if="previewCurrent.type === 'dropdown'">
+                  <div
+                    class="fb-dropdown"
+                    x-data="{ open: false }"
+                    @click.outside="open = false"
+                    @keydown.escape.stop="open = false; $refs.previewTrigger && $refs.previewTrigger.focus()"
+                  >
+                    <button
+                      type="button"
+                      x-ref="previewTrigger"
+                      class="fb-dropdown-trigger"
+                      :class="{
+                        'is-placeholder': !previewValues[previewCurrent.id],
+                        'is-open': open
+                      }"
+                      aria-haspopup="listbox"
+                      :aria-expanded="open ? 'true' : 'false'"
+                      @click="open = !open"
+                    >
+                      <span class="fb-dropdown-label" x-text="previewValues[previewCurrent.id] || 'Select an option...'"></span>
+                      <svg class="icon icon-sm fb-dropdown-chevron" :class="{ 'is-rotated': open }" aria-hidden="true">
+                        <use href="/static/lucide.svg#chevron-down"></use>
+                      </svg>
+                    </button>
+
+                    <div
+                      class="fb-dropdown-menu"
+                      role="listbox"
+                      x-show="open"
+                      x-transition:enter="fb-dd-enter"
+                      x-transition:enter-start="fb-dd-enter-start"
+                      x-transition:enter-end="fb-dd-enter-end"
+                      x-transition:leave="fb-dd-leave"
+                      x-transition:leave-start="fb-dd-leave-start"
+                      x-transition:leave-end="fb-dd-leave-end"
+                      x-cloak
+                    >
+                      <template x-for="(oi, oIdx) in previewCurrent.optItems" :key="oIdx">
+                        <button
+                          type="button"
+                          class="fb-dropdown-option"
+                          role="option"
+                          :class="{ 'is-selected': previewValues[previewCurrent.id] === oi.text }"
+                          :aria-selected="previewValues[previewCurrent.id] === oi.text ? 'true' : 'false'"
+                          @click="previewValues[previewCurrent.id] = oi.text; previewError = ''; open = false; $refs.previewTrigger && $refs.previewTrigger.focus()"
+                        >
+                          <span x-text="oi.text || `Option ${oIdx + 1}`"></span>
+                          <svg class="icon icon-sm fb-dropdown-check" x-show="previewValues[previewCurrent.id] === oi.text" x-cloak aria-hidden="true">
+                            <use href="/static/lucide.svg#check"></use>
+                          </svg>
+                        </button>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+
+                <template x-if="previewCurrent.type === 'single_choice'">
+                  <div class="fb-choice-list">
+                    <template x-for="(oi, oIdx) in previewCurrent.optItems" :key="oIdx">
+                      <button
+                        type="button"
+                        class="fb-choice-card"
+                        style="width:100%;text-align:start;font:inherit;"
+                        :class="{ 'is-selected': previewValues[previewCurrent.id] === oi.text }"
+                        @click="previewSelectSingle(previewCurrent.id, oi.text)"
+                      >
+                        <span class="fb-keycap" x-text="letter(oIdx)"></span>
+                        <span class="fb-choice-text" x-text="oi.text || `Option ${oIdx + 1}`"></span>
+                        <span class="fb-choice-check" aria-hidden="true">
+                          <svg class="icon icon-sm"><use href="/static/lucide.svg#check"></use></svg>
+                        </span>
+                      </button>
+                    </template>
+                  </div>
+                </template>
+
+                <template x-if="previewCurrent.type === 'multiple_choice'">
+                  <div class="fb-choice-list">
+                    <template x-for="(oi, oIdx) in previewCurrent.optItems" :key="oIdx">
+                      <button
+                        type="button"
+                        class="fb-choice-card"
+                        style="width:100%;text-align:start;font:inherit;"
+                        :class="{ 'is-selected': previewIsMulti(previewCurrent.id, oi.text) }"
+                        @click="previewToggleMulti(previewCurrent.id, oi.text)"
+                      >
+                        <span class="fb-keycap" x-text="letter(oIdx)"></span>
+                        <span class="fb-choice-text" x-text="oi.text || `Option ${oIdx + 1}`"></span>
+                        <span class="fb-choice-check" aria-hidden="true">
+                          <svg class="icon icon-sm"><use href="/static/lucide.svg#check"></use></svg>
+                        </span>
+                      </button>
+                    </template>
+                  </div>
+                </template>
+
+                <template x-if="previewCurrent.type === 'rating' && previewCurrent.ratingScale !== 'nps10'">
+                  <div class="fb-star-row" @mouseleave="previewHoverStar = 0">
+                    <template x-for="rv in previewRatingValues(previewCurrent)" :key="rv">
+                      <button
+                        type="button"
+                        class="fb-star-btn"
+                        @mouseenter="previewHoverStar = Number(rv)"
+                        :class="{
+                          'is-lit': (previewHoverStar ? previewHoverStar >= Number(rv) : Number(previewValues[previewCurrent.id] || 0) >= Number(rv)),
+                          'is-selected': previewValues[previewCurrent.id] === rv
+                        }"
+                        @click="previewValues[previewCurrent.id] = rv; previewError = ''"
+                      >
+                        <svg class="icon star-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        <span class="fb-star-num" x-text="rv"></span>
+                      </button>
+                    </template>
+                  </div>
+                </template>
+
+                <template x-if="previewCurrent.type === 'rating' && previewCurrent.ratingScale === 'nps10'">
+                  <div class="fb-nps-wrap">
+                    <div class="fb-nps-bar">
+                      <template x-for="rv in previewRatingValues(previewCurrent)" :key="rv">
+                        <button
+                          type="button"
+                          class="fb-nps-btn"
+                          :class="{ 'is-selected': previewValues[previewCurrent.id] === rv }"
+                          @click="previewValues[previewCurrent.id] = rv; previewError = ''"
+                          x-text="rv"
+                        ></button>
+                      </template>
+                    </div>
+                    <div class="rating-scale-hints">
+                      <span>Not likely</span>
+                      <span>Very likely</span>
+                    </div>
+                  </div>
+                </template>
+
+                <div class="error-msg" :class="{ 'is-shown': previewError !== '' }">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+                  <span x-text="previewError"></span>
+                </div>
+
+                <div class="fb-footer">
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    x-show="previewStep > (description.trim() !== '' ? -1 : 0)"
+                    @click="previewPrev()"
+                  >
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-left"></use></svg>
+                    <span>Back</span>
+                  </button>
+                  <div class="fb-footer-right">
+                    <button type="button" class="btn btn-primary btn-sm" @click="previewNext()">
+                      <span x-text="previewStep >= previewActiveSteps.length - 1 ? 'Submit' : 'Next'"></span>
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-right"></use></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  {{- if and .IsEdit .CanManageShares}}
+  <section id="sharing" class="card share-card">
+    <div class="card-header row-between">
+      <div>
+        <h2>Share &amp; Access</h2>
+        <p class="muted">
+          Owner:
+          <strong>{{if .HasOwner}}{{.OwnerDisplayName}}{{if and .OwnerDisplayName (ne .OwnerDisplayName .OwnerEmail)}} ({{.OwnerEmail}}){{end}}{{else}}Unassigned{{end}}</strong>.
+          Only the owner, workspace admins, and explicitly shared users can access this survey.
+        </p>
+      </div>
+    </div>
+
+    {{- if .CanReassignOwner}}
+    <form action="/surveys/{{.SurveyID}}/owner" method="POST" class="share-owner-form">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="return_to" value="edit">
+      <div class="field">
+        <label for="reassign-owner-select">Reassign survey owner</label>
+        <div class="share-inline-row">
+          <select id="reassign-owner-select" name="owner_id" required>
+            {{- if not .HasOwner}}
+            <option value="">Select owner...</option>
+            {{- end}}
+            {{- $curOwnerID := .OwnerID}}
+            {{- $hasOwner := .HasOwner}}
+            {{- range .AllUsers}}
+            <option value="{{.ID}}"{{if and $hasOwner (eq .ID $curOwnerID)}} selected{{end}}>{{.DisplayLabel}} ({{.Role}})</option>
+            {{- end}}
+          </select>
+          <button type="submit" class="btn btn-secondary">Transfer Ownership</button>
+        </div>
+      </div>
+    </form>
+    {{- end}}
+
+    <div class="share-section">
+      <h3>Collaborators</h3>
+      {{- if not .Shares}}
+      <p class="muted">Not shared with any other users yet.</p>
+      {{- else}}
+      <ul class="share-list">
+        {{- range .Shares}}
+        <li class="share-row">
+          <div class="share-user-info">
+            <strong>{{.DisplayLabel}}</strong>
+            {{- if eq .Permission "co_editor"}}
+            <span class="badge badge-shared-edit">Co-Editor</span>
+            <span class="muted small-meta">Can edit questions &amp; view responses</span>
+            {{- else}}
+            <span class="badge badge-shared-view">View Responses</span>
+            <span class="muted small-meta">Can view analytics &amp; export CSV only</span>
+            {{- end}}
+          </div>
+          <form action="/surveys/{{$.SurveyID}}/shares/{{.UserID}}/remove" method="POST" class="inline-form" data-confirm="Remove {{.DisplayName}}'s access to this survey?">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <button type="submit" class="btn btn-danger-ghost btn-sm">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+              <span>Remove</span>
+            </button>
+          </form>
+        </li>
+        {{- end}}
+      </ul>
+      {{- end}}
+    </div>
+
+    {{- if .ShareableUsers}}
+    <form action="/surveys/{{.SurveyID}}/shares" method="POST" class="share-add-form">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <div class="share-add-grid">
+        <div class="field">
+          <label for="share-user-id">User</label>
+          <select id="share-user-id" name="user_id" required>
+            <option value="">Select a user...</option>
+            {{- range .ShareableUsers}}
+            <option value="{{.ID}}">{{.DisplayLabel}} ({{.Role}})</option>
+            {{- end}}
+          </select>
+        </div>
+        <div class="field">
+          <label for="share-permission">Permission</label>
+          <select id="share-permission" name="permission" required>
+            <option value="responses_only">View Responses (responses &amp; CSV only)</option>
+            <option value="co_editor">Co-Editor (edit questions + view responses)</option>
+          </select>
+        </div>
+        <div class="share-add-btn">
+          <button type="submit" class="btn btn-primary">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#share-2"></use></svg>
+            <span>Share</span>
+          </button>
+        </div>
+      </div>
+    </form>
+    {{- else}}
+    <p class="muted">No other users available to share with yet.</p>
+    {{- end}}
+  </section>
+  {{- end}}
+</div>
+
+<script src="/static/builder.js?v={{.AssetVersion}}" defer></script>
+{{end}}

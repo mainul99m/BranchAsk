@@ -1,0 +1,118 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>Account</h1>
+    <p class="muted">Manage your profile and account deletion preferences.</p>
+  </div>
+</div>
+
+<div class="stack-cards">
+  <section class="card">
+    <div class="card-header row-between">
+      <div>
+        <h2>Profile</h2>
+        <p class="muted">Signed in to {{.AppName}}.</p>
+      </div>
+      <span class="badge {{if .User.IsAdmin}}badge-active{{else}}badge-neutral{{end}}">{{.User.Role}}</span>
+    </div>
+    <dl class="account-meta">
+      <div class="account-meta-row">
+        <dt>Name</dt>
+        <dd>
+          <form action="/account/profile" method="POST" class="profile-name-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input
+              type="text"
+              id="account-name"
+              name="name"
+              value="{{.User.Name}}"
+              placeholder="Add your display name"
+              autocomplete="name"
+              aria-label="Display name"
+            >
+            <button type="submit" class="btn btn-secondary btn-sm">Save</button>
+          </form>
+        </dd>
+      </div>
+      <div class="account-meta-row">
+        <dt>Email</dt>
+        <dd><strong>{{.User.Email}}</strong></dd>
+      </div>
+      <div class="account-meta-row">
+        <dt>Role</dt>
+        <dd>{{.User.Role}}</dd>
+      </div>
+      <div class="account-meta-row">
+        <dt>Joined</dt>
+        <dd>{{fmtTime .User.CreatedAt}}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="card danger-card">
+    <div class="card-header">
+      <div class="link-banner-title-row">
+        <svg class="icon" style="color:var(--danger);" aria-hidden="true"><use href="/static/lucide.svg#user-x"></use></svg>
+        <h2>Delete My Account</h2>
+      </div>
+      <p class="muted">Permanently remove your account and active sessions.</p>
+    </div>
+
+    {{- if .IsLastAdmin}}
+    <div class="alert alert-error" role="status">
+      <svg class="icon" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+      <span>You are the only admin. Promote another user to admin before deleting your account.</span>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-danger" disabled>Delete My Account</button>
+    </div>
+    {{- else}}
+    <form action="/account/delete" method="POST" class="stack-form" data-confirm="Permanently delete your account and apply the selected survey actions? This cannot be undone.">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+      {{- if .OwnedSurveys}}
+      <div class="disposition-block">
+        <h3>What should happen to your surveys?</h3>
+        <p class="muted">Choose whether to keep each survey in the platform (unassigned for an admin to manage or transfer) or delete it permanently with all of its responses.</p>
+        <div class="disposition-list">
+          {{- range .OwnedSurveys}}
+          <div class="disposition-row">
+            <div class="disposition-survey">
+              <strong>{{.Title}}</strong>
+              <span class="muted small-meta">{{.ResponseCount}} {{if eq .ResponseCount 1}}response{{else}}responses{{end}} · /s/{{.Slug}}</span>
+            </div>
+            <fieldset class="disposition-choices">
+              <legend class="visually-hidden">Disposition for {{.Title}}</legend>
+              <label class="disposition-option">
+                <input type="radio" name="survey_action_{{.ID}}" value="keep" checked>
+                <span>Keep in platform</span>
+              </label>
+              <label class="disposition-option disposition-option-danger">
+                <input type="radio" name="survey_action_{{.ID}}" value="delete">
+                <span>Delete survey</span>
+              </label>
+            </fieldset>
+          </div>
+          {{- end}}
+        </div>
+      </div>
+      {{- else}}
+      <p class="muted">You do not own any surveys.</p>
+      {{- end}}
+
+      <label class="field-inline">
+        <input type="checkbox" name="confirm_delete" value="1" required>
+        <span>I understand that deleting my account is permanent and cannot be undone.</span>
+      </label>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-danger">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#user-x"></use></svg>
+          <span>Delete My Account</span>
+        </button>
+      </div>
+    </form>
+    {{- end}}
+  </section>
+</div>
+{{end}}

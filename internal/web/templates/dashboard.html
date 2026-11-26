@@ -1,0 +1,298 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>Surveys</h1>
+    <p class="muted">Create, share, and analyze feedback forms.</p>
+  </div>
+  <a href="/surveys/new" class="btn btn-primary">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#plus"></use></svg>
+    <span>New survey</span>
+  </a>
+</div>
+
+{{- if .User.IsAdmin}}
+<div class="segmented-tabs" role="tablist" aria-label="Survey workspace views" data-segmented-tabs>
+  <span class="segmented-thumb" aria-hidden="true"></span>
+  <a href="/surveys?tab=mine" class="segmented-tab{{if eq .Tab "mine"}} is-active{{end}}" role="tab" aria-selected="{{if eq .Tab "mine"}}true{{else}}false{{end}}">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#clipboard-list"></use></svg>
+    <span>My Surveys ({{.MyCount}})</span>
+  </a>
+  <a href="/surveys?tab=others" class="segmented-tab{{if eq .Tab "others"}} is-active{{end}}" role="tab" aria-selected="{{if eq .Tab "others"}}true{{else}}false{{end}}">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#users"></use></svg>
+    <span>Other Users' Surveys ({{.OthersCount}})</span>
+  </a>
+</div>
+{{- end}}
+
+{{- if eq .Tab "others"}}
+  {{- if and (not .UnassignedGroup) (not .OwnerGroups)}}
+  <div class="card empty-state">
+    <svg class="icon icon-lg muted" style="width:36px;height:36px;" aria-hidden="true"><use href="/static/lucide.svg#folder-open"></use></svg>
+    <h2>No surveys from other users</h2>
+    <p class="muted">Surveys created by other members or kept from deleted accounts will appear here.</p>
+  </div>
+  {{- else}}
+  <div class="stack-cards">
+    {{- if .UnassignedGroup}}
+    <section class="owner-group owner-group-unassigned">
+      <div class="owner-group-head">
+        <div class="owner-group-title">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#folder-open"></use></svg>
+          <h2>Unassigned Surveys</h2>
+          <span class="badge badge-neutral">{{len .UnassignedGroup}} kept from deleted accounts</span>
+        </div>
+      </div>
+      <div class="survey-grid">
+        {{- range .UnassignedGroup}}
+        <article class="card survey-card">
+          <div class="survey-card-top">
+            <div class="survey-card-title-row">
+              <h3 class="survey-title"><a href="/surveys/{{.ID}}/edit">{{.Title}}</a></h3>
+              {{- if .IsActive}}
+              <span class="badge badge-live"><span class="status-dot" aria-hidden="true"></span><span>Active</span></span>
+              {{- else}}
+              <span class="badge badge-closed">Closed</span>
+              {{- end}}
+            </div>
+            <div class="survey-badges">
+              <span class="badge badge-neutral">Unassigned</span>
+            </div>
+            {{- if .Description}}
+            <p class="muted survey-desc">{{.Description}}</p>
+            {{- end}}
+          </div>
+
+          <div class="survey-meta">
+            <span class="meta-stat"><strong>{{.ResponseCount}}</strong> {{if eq .ResponseCount 1}}response{{else}}responses{{end}}</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <a href="/s/{{.Slug}}" target="_blank" rel="noopener" class="slug-link">
+              <span>/s/{{.Slug}}</span>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#external-link"></use></svg>
+            </a>
+            <button type="button" class="btn btn-ghost btn-xs" data-copy-url="/s/{{.Slug}}">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#copy"></use></svg>
+              <span data-copy-label>Copy link</span>
+            </button>
+          </div>
+
+          <form action="/surveys/{{.ID}}/owner" method="POST" class="reassign-inline">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="return_to" value="others">
+            <select name="owner_id" aria-label="Assign owner for {{.Title}}" required>
+              <option value="">Assign owner...</option>
+              {{- range $.AllUsers}}
+              <option value="{{.ID}}">{{.DisplayLabel}}</option>
+              {{- end}}
+            </select>
+            <button type="submit" class="btn btn-secondary btn-sm">Assign</button>
+          </form>
+
+          <div class="survey-actions">
+            <a href="/surveys/{{.ID}}/responses" class="btn btn-secondary btn-sm">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#bar-chart-3"></use></svg>
+              <span>Responses</span>
+            </a>
+            <a href="/surveys/{{.ID}}/edit" class="btn btn-secondary btn-sm">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#pencil"></use></svg>
+              <span>Edit</span>
+            </a>
+            <form action="/surveys/{{.ID}}/toggle" method="POST" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="return_to" value="others">
+              <button type="submit" class="btn btn-ghost btn-sm">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#power"></use></svg>
+                <span>{{if .IsActive}}Close{{else}}Reopen{{end}}</span>
+              </button>
+            </form>
+            <form action="/surveys/{{.ID}}/delete" method="POST" class="inline-form" data-confirm="Delete survey '{{.Title}}' and all its responses?">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="return_to" value="others">
+              <button type="submit" class="btn btn-danger-ghost btn-sm">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+                <span>Delete</span>
+              </button>
+            </form>
+          </div>
+        </article>
+        {{- end}}
+      </div>
+    </section>
+    {{- end}}
+
+    {{- range .OwnerGroups}}
+    <section class="owner-group">
+      <div class="owner-group-head">
+        <div class="owner-group-title">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#user"></use></svg>
+          <h2>{{.OwnerDisplayName}}{{if and .OwnerDisplayName (ne .OwnerDisplayName .OwnerEmail)}} <span class="muted small-meta" style="font-weight:400;">({{.OwnerEmail}})</span>{{end}}</h2>
+          <span class="badge badge-neutral">{{len .Surveys}} {{if eq (len .Surveys) 1}}survey{{else}}surveys{{end}}</span>
+        </div>
+      </div>
+      <div class="survey-grid">
+        {{- range .Surveys}}
+        <article class="card survey-card">
+          <div class="survey-card-top">
+            <div class="survey-card-title-row">
+              <h3 class="survey-title"><a href="/surveys/{{.ID}}/edit">{{.Title}}</a></h3>
+              {{- if .IsActive}}
+              <span class="badge badge-live"><span class="status-dot" aria-hidden="true"></span><span>Active</span></span>
+              {{- else}}
+              <span class="badge badge-closed">Closed</span>
+              {{- end}}
+            </div>
+            {{- if .Description}}
+            <p class="muted survey-desc">{{.Description}}</p>
+            {{- end}}
+          </div>
+
+          <div class="survey-meta">
+            <span class="meta-stat"><strong>{{.ResponseCount}}</strong> {{if eq .ResponseCount 1}}response{{else}}responses{{end}}</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <a href="/s/{{.Slug}}" target="_blank" rel="noopener" class="slug-link">
+              <span>/s/{{.Slug}}</span>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#external-link"></use></svg>
+            </a>
+            <button type="button" class="btn btn-ghost btn-xs" data-copy-url="/s/{{.Slug}}">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#copy"></use></svg>
+              <span data-copy-label>Copy link</span>
+            </button>
+          </div>
+
+          <form action="/surveys/{{.ID}}/owner" method="POST" class="reassign-inline">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="return_to" value="others">
+            {{$curOwner := .OwnerEmail}}
+            <select name="owner_id" aria-label="Reassign owner for {{.Title}}" required>
+              {{- range $.AllUsers}}
+              <option value="{{.ID}}"{{if eq .Email $curOwner}} selected{{end}}>{{.DisplayLabel}}</option>
+              {{- end}}
+            </select>
+            <button type="submit" class="btn btn-secondary btn-sm">Reassign</button>
+          </form>
+
+          <div class="survey-actions">
+            <a href="/surveys/{{.ID}}/responses" class="btn btn-secondary btn-sm">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#bar-chart-3"></use></svg>
+              <span>Responses</span>
+            </a>
+            <a href="/surveys/{{.ID}}/edit" class="btn btn-secondary btn-sm">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#pencil"></use></svg>
+              <span>Edit</span>
+            </a>
+            <form action="/surveys/{{.ID}}/toggle" method="POST" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="return_to" value="others">
+              <button type="submit" class="btn btn-ghost btn-sm">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#power"></use></svg>
+                <span>{{if .IsActive}}Close{{else}}Reopen{{end}}</span>
+              </button>
+            </form>
+            <form action="/surveys/{{.ID}}/delete" method="POST" class="inline-form" data-confirm="Delete survey '{{.Title}}' and all its responses?">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="return_to" value="others">
+              <button type="submit" class="btn btn-danger-ghost btn-sm">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+                <span>Delete</span>
+              </button>
+            </form>
+          </div>
+        </article>
+        {{- end}}
+      </div>
+    </section>
+    {{- end}}
+  </div>
+  {{- end}}
+{{- else}}
+  {{- if not .Surveys}}
+  <div class="card empty-state">
+    <svg class="icon icon-lg muted" style="width:36px;height:36px;" aria-hidden="true"><use href="/static/lucide.svg#clipboard-list"></use></svg>
+    <h2>No surveys yet</h2>
+    <p class="muted">Create your first survey to collect responses via a shareable public link.</p>
+    <a href="/surveys/new" class="btn btn-primary">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#plus"></use></svg>
+      <span>Create survey</span>
+    </a>
+  </div>
+  {{- else}}
+  <div class="survey-grid">
+    {{- range .Surveys}}
+    <article class="card survey-card">
+      <div class="survey-card-top">
+        <div class="survey-card-title-row">
+          <h2 class="survey-title">
+            {{- if .CanEdit}}
+            <a href="/surveys/{{.ID}}/edit">{{.Title}}</a>
+            {{- else}}
+            <a href="/surveys/{{.ID}}/responses">{{.Title}}</a>
+            {{- end}}
+          </h2>
+          {{- if .IsActive}}
+          <span class="badge badge-live">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>Active</span>
+          </span>
+          {{- else}}
+          <span class="badge badge-closed">Closed</span>
+          {{- end}}
+        </div>
+        <div class="survey-badges">
+          <span class="badge {{.AccessBadgeClass}}">{{.AccessBadge}}</span>
+          {{- if and .IsShared .OwnerEmail}}
+          <span class="muted small-meta" title="{{.OwnerEmail}}">by {{.OwnerDisplayName}}</span>
+          {{- end}}
+        </div>
+        {{- if .Description}}
+        <p class="muted survey-desc">{{.Description}}</p>
+        {{- end}}
+      </div>
+
+      <div class="survey-meta">
+        <span class="meta-stat"><strong>{{.ResponseCount}}</strong> {{if eq .ResponseCount 1}}response{{else}}responses{{end}}</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <a href="/s/{{.Slug}}" target="_blank" rel="noopener" class="slug-link">
+          <span>/s/{{.Slug}}</span>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#external-link"></use></svg>
+        </a>
+        <button type="button" class="btn btn-ghost btn-xs" data-copy-url="/s/{{.Slug}}">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#copy"></use></svg>
+          <span data-copy-label>Copy link</span>
+        </button>
+      </div>
+
+      <div class="survey-actions">
+        <a href="/surveys/{{.ID}}/responses" class="btn btn-secondary btn-sm">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#bar-chart-3"></use></svg>
+          <span>Responses</span>
+        </a>
+        {{- if .CanEdit}}
+        <a href="/surveys/{{.ID}}/edit" class="btn btn-secondary btn-sm">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#pencil"></use></svg>
+          <span>Edit</span>
+        </a>
+        {{- end}}
+        {{- if .CanToggle}}
+        <form action="/surveys/{{.ID}}/toggle" method="POST" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <button type="submit" class="btn btn-ghost btn-sm">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#power"></use></svg>
+            <span>{{if .IsActive}}Close{{else}}Reopen{{end}}</span>
+          </button>
+        </form>
+        {{- end}}
+        {{- if .CanDelete}}
+        <form action="/surveys/{{.ID}}/delete" method="POST" class="inline-form" data-confirm="Delete survey '{{.Title}}' and all its responses?">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <button type="submit" class="btn btn-danger-ghost btn-sm">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+            <span>Delete</span>
+          </button>
+        </form>
+        {{- end}}
+      </div>
+    </article>
+    {{- end}}
+  </div>
+  {{- end}}
+{{- end}}
+{{end}}

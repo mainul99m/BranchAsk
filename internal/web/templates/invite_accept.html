@@ -1,0 +1,96 @@
+{{define "content"}}
+<div class="card card-auth">
+  {{- if .InvalidToken}}
+  <div class="card-header">
+    <h1>Invitation invalid or expired</h1>
+    <p class="muted">This invite link has expired, been revoked, or was already used.</p>
+  </div>
+  <div class="form-actions">
+    <a href="/login" class="btn btn-primary btn-full">Go to Sign in</a>
+  </div>
+  {{- else}}
+  <div class="card-header">
+    <h1>Accept invitation</h1>
+    <p class="muted">Set your password to join <strong>{{.AppName}}</strong> as <strong>{{.InviteEmail}}</strong>.</p>
+  </div>
+
+  <form action="/invite/{{.Token}}" method="POST" class="stack-form">
+    <div class="field">
+      <label for="invite-accept-email">Email</label>
+      <input
+        type="email"
+        id="invite-accept-email"
+        value="{{.InviteEmail}}"
+        autocomplete="username"
+        readonly
+      >
+    </div>
+
+    <div class="field">
+      <label for="invite-accept-name">Full name</label>
+      <input
+        type="text"
+        id="invite-accept-name"
+        name="name"
+        value="{{.InviteName}}"
+        placeholder="Your name (optional)"
+        autocomplete="name"
+        enterkeyhint="next"
+      >
+    </div>
+
+    <div class="field">
+      <label for="invite-password">Password <span class="req-mark" aria-hidden="true">*</span></label>
+      <span id="invite-pw-hint" class="hint">Minimum 8 characters.</span>
+      <div class="password-wrap">
+        <input
+          type="password"
+          id="invite-password"
+          name="password"
+          autocomplete="new-password"
+          minlength="8"
+          enterkeyhint="next"
+          aria-describedby="invite-pw-hint"
+          data-error="invite-pw-err"
+          required
+        >
+        <button type="button" class="btn btn-ghost btn-icon pw-toggle" data-toggle-password="invite-password" aria-pressed="false" aria-label="Show password">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#eye"></use></svg>
+        </button>
+      </div>
+      <div id="invite-pw-err" class="error-msg">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+        <span>Password must be at least 8 characters.</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="invite-confirm-password">Confirm password <span class="req-mark" aria-hidden="true">*</span></label>
+      <div class="password-wrap">
+        <input
+          type="password"
+          id="invite-confirm-password"
+          name="confirm_password"
+          autocomplete="new-password"
+          minlength="8"
+          enterkeyhint="done"
+          data-error="invite-confirm-err"
+          required
+        >
+        <button type="button" class="btn btn-ghost btn-icon pw-toggle" data-toggle-password="invite-confirm-password" aria-pressed="false" aria-label="Show confirm password">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#eye"></use></svg>
+        </button>
+      </div>
+      <div id="invite-confirm-err" class="error-msg">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+        <span>Confirm your password (minimum 8 characters).</span>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-full">Accept invite &amp; sign in</button>
+    </div>
+  </form>
+  {{- end}}
+</div>
+{{end}}

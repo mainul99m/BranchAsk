@@ -1,0 +1,12 @@
+{{define "content"}}
+<div class="card card-state">
+  <svg class="icon icon-lg muted" style="width:40px;height:40px;" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+  {{- if .NotFound}}
+  <h1>Survey not found</h1>
+  <p class="muted">The survey link you followed is invalid or no longer exists.</p>
+  {{- else}}
+  <h1>Survey closed</h1>
+  <p class="muted"><strong>{{.Survey.Title}}</strong> is no longer accepting responses.</p>
+  {{- end}}
+</div>
+{{end}}

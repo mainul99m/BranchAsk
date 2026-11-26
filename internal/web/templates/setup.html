@@ -1,0 +1,72 @@
+{{define "content"}}
+<div class="card card-auth">
+  <div class="card-header">
+    <h1>Welcome to {{.AppName}}</h1>
+    <p class="muted">Create the initial administrator account to get started.</p>
+  </div>
+
+  <form action="/setup" method="POST" class="stack-form">
+    <div class="field">
+      <label for="setup-name">Full name</label>
+      <input
+        type="text"
+        id="setup-name"
+        name="name"
+        value="{{.Name}}"
+        placeholder="e.g. Jane Doe"
+        autocomplete="name"
+        enterkeyhint="next"
+      >
+      <span class="hint">Shown in the directory and alongside surveys you create.</span>
+    </div>
+
+    <div class="field">
+      <label for="setup-email">Admin email <span class="req-mark" aria-hidden="true">*</span></label>
+      <input
+        type="email"
+        id="setup-email"
+        name="email"
+        value="{{.Email}}"
+        autocomplete="username"
+        spellcheck="false"
+        enterkeyhint="next"
+        data-error="setup-email-err"
+        required
+      >
+      <div id="setup-email-err" class="error-msg">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+        <span>Please enter a valid email address.</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="setup-password">Password <span class="req-mark" aria-hidden="true">*</span></label>
+      <span id="setup-pw-hint" class="hint">Minimum 8 characters.</span>
+      <div class="password-wrap">
+        <input
+          type="password"
+          id="setup-password"
+          name="password"
+          autocomplete="new-password"
+          minlength="8"
+          enterkeyhint="done"
+          aria-describedby="setup-pw-hint"
+          data-error="setup-pw-err"
+          required
+        >
+        <button type="button" class="btn btn-ghost btn-icon pw-toggle" data-toggle-password="setup-password" aria-pressed="false" aria-label="Show password">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#eye"></use></svg>
+        </button>
+      </div>
+      <div id="setup-pw-err" class="error-msg">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+        <span>Password must be at least 8 characters.</span>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-full">Create admin account</button>
+    </div>
+  </form>
+</div>
+{{end}}

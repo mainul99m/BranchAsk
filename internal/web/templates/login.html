@@ -1,0 +1,64 @@
+{{define "content"}}
+<div class="card card-auth">
+  <div class="card-header">
+    <h1>Sign in</h1>
+    <p class="muted">Access your surveys and feedback analytics.</p>
+  </div>
+
+  <form action="/login" method="POST" class="stack-form">
+    <div class="field">
+      <label for="login-email">Email <span class="req-mark" aria-hidden="true">*</span></label>
+      <input
+        type="email"
+        id="login-email"
+        name="email"
+        value="{{.Email}}"
+        autocomplete="username"
+        spellcheck="false"
+        enterkeyhint="next"
+        data-error="login-email-err"
+        required
+      >
+      <div id="login-email-err" class="error-msg">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+        <span>Enter an email address in the format you@example.com.</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="label-row">
+        <label for="login-password">Password <span class="req-mark" aria-hidden="true">*</span></label>
+        {{- if .EmailConfigured}}
+        <a href="/forgot-password" class="label-action-link">Forgot password?</a>
+        {{- end}}
+      </div>
+      <div class="password-wrap">
+        <input
+          type="password"
+          id="login-password"
+          name="password"
+          autocomplete="current-password"
+          enterkeyhint="done"
+          data-error="login-pw-err"
+          required
+        >
+        <button type="button" class="btn btn-ghost btn-icon pw-toggle" data-toggle-password="login-password" aria-pressed="false" aria-label="Show password">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#eye"></use></svg>
+        </button>
+      </div>
+      <div id="login-pw-err" class="error-msg">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+        <span>Password is required.</span>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-full">Sign in</button>
+    </div>
+  </form>
+
+  {{- if not .EmailConfigured}}
+  <p class="auth-helper-note">Forgot your password? Contact your workspace admin for a reset link.</p>
+  {{- end}}
+</div>
+{{end}}

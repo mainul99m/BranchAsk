@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} — {{.AppName}}</title>
+  {{- if .BrandIconURL}}
+  <link rel="icon" href="{{.BrandIconURL}}">
+  {{- end}}
+  <script>document.documentElement.classList.add('js-enabled');</script>
+  <link rel="stylesheet" href="/static/app.css?v={{.AssetVersion}}">
+  <style>
+    :root {
+      --primary: {{.ThemeColor}};
+      --primary-fg: {{.ThemeColorFG}};
+      --primary-text: {{.ThemeColorText}};
+      --primary-hover: color-mix(in srgb, var(--primary) 88%, black);
+      --primary-active: color-mix(in srgb, var(--primary) 78%, black);
+      --primary-light: color-mix(in srgb, var(--primary) 12%, white);
+      --primary-subtle: color-mix(in srgb, var(--primary) 6%, white);
+      --primary-border: color-mix(in srgb, var(--primary) 28%, white);
+      --primary-ring: color-mix(in srgb, var(--primary) 24%, transparent);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header" x-data="{ mobileMenuOpen: false }" @keydown.escape.window="mobileMenuOpen = false">
+    <div class="header-inner">
+      <a class="brand" href="{{if .IsPublic}}#{{else}}/{{end}}">
+        {{- if .BrandIconURL}}
+        <img class="brand-icon" src="{{.BrandIconURL}}" alt="" width="28" height="28">
+        {{- end}}
+        <span class="brand-name">{{.AppName}}</span>
+      </a>
+
+      {{- if and (not .IsPublic) .User}}
+      <nav class="main-nav" aria-label="Primary">
+        <a href="/" class="nav-link{{if eq .NavActive "surveys"}} is-active{{end}}"{{if eq .NavActive "surveys"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#clipboard-list"></use></svg>
+          <span>Surveys</span>
+        </a>
+        <a href="/surveys/new" class="nav-link{{if eq .NavActive "new"}} is-active{{end}}"{{if eq .NavActive "new"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#plus"></use></svg>
+          <span>New Survey</span>
+        </a>
+        {{- if .User.IsAdmin}}
+        <a href="/admin/users" class="nav-link{{if eq .NavActive "users"}} is-active{{end}}"{{if eq .NavActive "users"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#users"></use></svg>
+          <span>Users</span>
+        </a>
+        <a href="/admin/settings" class="nav-link{{if eq .NavActive "settings"}} is-active{{end}}"{{if eq .NavActive "settings"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#settings"></use></svg>
+          <span>Settings</span>
+        </a>
+        {{- end}}
+      </nav>
+
+      <div class="header-user">
+        <a href="/account" class="nav-link user-account-link{{if eq .NavActive "account"}} is-active{{end}}"{{if eq .NavActive "account"}} aria-current="page"{{end}} aria-label="Account ({{.User.DisplayLabel}})" title="{{.User.DisplayLabel}}">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#user"></use></svg>
+          <span class="user-email-truncate">{{.User.DisplayName}}</span>
+        </a>
+        <form action="/logout" method="POST" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <button type="submit" class="btn btn-ghost btn-sm header-signout-btn">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#log-out"></use></svg>
+            <span>Sign out</span>
+          </button>
+        </form>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon mobile-menu-btn"
+        aria-controls="mobile-nav-drawer"
+        :aria-expanded="mobileMenuOpen ? 'true' : 'false'"
+        aria-label="Toggle navigation menu"
+        @click.stop="mobileMenuOpen = !mobileMenuOpen"
+      >
+        <svg class="icon" x-show="!mobileMenuOpen" aria-hidden="true"><use href="/static/lucide.svg#menu"></use></svg>
+        <svg class="icon" x-show="mobileMenuOpen" x-cloak aria-hidden="true"><use href="/static/lucide.svg#x"></use></svg>
+      </button>
+      {{- end}}
+    </div>
+
+    {{- if and (not .IsPublic) .User}}
+    <div id="mobile-nav-drawer" class="mobile-nav-drawer" x-show="mobileMenuOpen" x-cloak @click.outside="mobileMenuOpen = false">
+      <nav class="mobile-nav-list" aria-label="Mobile navigation">
+        <a href="/" class="mobile-nav-link{{if eq .NavActive "surveys"}} is-active{{end}}"{{if eq .NavActive "surveys"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#clipboard-list"></use></svg>
+          <span>Surveys</span>
+        </a>
+        <a href="/surveys/new" class="mobile-nav-link{{if eq .NavActive "new"}} is-active{{end}}"{{if eq .NavActive "new"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#plus"></use></svg>
+          <span>New Survey</span>
+        </a>
+        {{- if .User.IsAdmin}}
+        <a href="/admin/users" class="mobile-nav-link{{if eq .NavActive "users"}} is-active{{end}}"{{if eq .NavActive "users"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#users"></use></svg>
+          <span>Users</span>
+        </a>
+        <a href="/admin/settings" class="mobile-nav-link{{if eq .NavActive "settings"}} is-active{{end}}"{{if eq .NavActive "settings"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#settings"></use></svg>
+          <span>Settings</span>
+        </a>
+        {{- end}}
+
+        <div class="mobile-nav-divider" role="separator"></div>
+
+        <a href="/account" class="mobile-nav-link{{if eq .NavActive "account"}} is-active{{end}}"{{if eq .NavActive "account"}} aria-current="page"{{end}}>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#user"></use></svg>
+          <span class="mobile-nav-account-text">
+            <span class="mobile-nav-email">{{.User.DisplayName}}</span>
+            {{- if .User.Name}}
+            <span class="mobile-nav-subemail">{{.User.Email}}</span>
+            {{- end}}
+          </span>
+        </a>
+
+        <form action="/logout" method="POST" class="mobile-nav-signout">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <button type="submit" class="mobile-nav-link mobile-nav-logout-btn">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#log-out"></use></svg>
+            <span>Sign out</span>
+          </button>
+        </form>
+      </nav>
+    </div>
+    {{- end}}
+  </header>
+
+  <main class="main-container{{if .IsPublic}} main-narrow{{else if .WideLayout}} main-wide{{end}}">
+    {{- if .FlashError}}
+    <div class="alert alert-error" role="alert">
+      <svg class="icon" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+      <span>{{.FlashError}}</span>
+    </div>
+    {{- end}}
+    {{- if .FlashSuccess}}
+    <div class="alert alert-success" role="status">
+      <svg class="icon" aria-hidden="true"><use href="/static/lucide.svg#check"></use></svg>
+      <span>{{.FlashSuccess}}</span>
+    </div>
+    {{- end}}
+
+    {{template "content" .}}
+  </main>
+
+  <div id="toast-region" class="toast-region" role="region" aria-label="Notifications"></div>
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <script src="/static/form.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/alpine.min.js?v={{.AssetVersion}}" defer></script>
+</body>
+</html>

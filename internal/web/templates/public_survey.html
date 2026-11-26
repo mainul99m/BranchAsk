@@ -1,0 +1,376 @@
+{{define "content"}}
+<div class="fb-shell" data-payload="{{.PayloadJSON}}" x-data="surveyRunner($el.dataset.payload)" @keydown="handleKeydown($event)">
+  <div class="fb-card" :class="{ 'fb-shake': shaking }">
+    <div class="fb-progress-track fb-nojs-hide" aria-hidden="true">
+      <div class="fb-progress-fill" :style="`width: ${progressPct}%`"></div>
+    </div>
+
+    <div class="fb-card-body">
+      {{- if .Survey.Description}}
+      <!-- Welcome Screen (when description exists) -->
+      <section
+        class="fb-welcome fb-nojs-hide"
+        x-show="step === -1"
+        x-transition:enter="fb-step-enter"
+        x-transition:enter-start="fb-step-enter-start"
+        x-transition:enter-end="fb-step-enter-end"
+      >
+        <div class="fb-time-badge">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#clock"></use></svg>
+          <span>{{.EstimatedTime}}</span>
+        </div>
+        <h1 class="fb-welcome-title">{{.Survey.Title}}</h1>
+        <p class="fb-welcome-desc">{{.Survey.Description}}</p>
+        <div class="fb-footer" style="border-top:0; padding-block-start:0.25rem; margin-block-start:0.5rem;">
+          <button type="button" class="btn btn-primary" @click="start()">
+            <span>Start</span>
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-right"></use></svg>
+          </button>
+          <span class="fb-keyhint">
+            <span>or press</span>
+            <span class="fb-keycap-inline">
+              <span>Enter</span>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#corner-down-left"></use></svg>
+            </span>
+          </span>
+        </div>
+      </section>
+      {{- end}}
+
+      <div class="fb-nojs-only card-header">
+        <h1>{{.Survey.Title}}</h1>
+        {{- if .Survey.Description}}
+        <p class="muted">{{.Survey.Description}}</p>
+        {{- end}}
+      </div>
+
+      <form action="/s/{{.Survey.Slug}}" method="POST" id="public-survey-form" data-runner-managed="true" x-ref="form">
+        <!-- Honeypot anti-spam field -->
+        <div class="visually-hidden" aria-hidden="true">
+          <label for="hp-website">Leave this blank</label>
+          <input type="text" id="hp-website" name="_hp_website" tabindex="-1" autocomplete="off">
+        </div>
+
+        {{- range $sIdx, $sec := .Survey.Sections}}
+          {{- range $qIdx, $q := $sec.Questions}}
+            {{- $err := fieldErr $.Errors $q.ID}}
+            {{- $val := answerStr $.Values $q.ID}}
+            {{- $isFirst := and (eq $sIdx 0) (eq $qIdx 0)}}
+
+          <div
+            class="fb-step"
+            data-q-id="{{$q.ID}}"
+            x-show="isCurrentQuestion('{{$q.ID}}')"
+            x-transition:enter="fb-step-enter"
+            x-transition:enter-start="fb-step-enter-start"
+            x-transition:enter-end="fb-step-enter-end"
+            {{- if or $.Survey.Description (not $isFirst)}} x-cloak{{end}}
+          >
+            <div class="fb-step-head">
+              {{- if $sec.Title}}
+              <span class="fb-section-pill">{{$sec.Title}}</span>
+              {{- end}}
+              <span class="fb-step-counter fb-nojs-hide" x-text="stepCounterText('{{$q.ID}}')"></span>
+              {{- if or (eq $q.Type "short_text") (eq $q.Type "long_text") (eq $q.Type "dropdown")}}
+              <label class="fb-question-title" for="q_{{$q.ID}}{{if eq $q.Type "dropdown"}}_btn{{end}}">
+                {{$q.Label}}{{if $q.Required}} <span class="req-mark" aria-hidden="true">*</span>{{end}}
+              </label>
+              {{- end}}
+            </div>
+
+            {{- if eq $q.Type "short_text"}}
+            <div class="field">
+              <input
+                type="text"
+                id="q_{{$q.ID}}"
+                name="q_{{$q.ID}}"
+                value="{{$val}}"
+                placeholder="Type your answer..."
+                x-model="values['{{$q.ID}}']"
+                @input="clearError('{{$q.ID}}')"
+                :class="{ 'user-invalid-fallback': Boolean(errors['{{$q.ID}}']) }"
+                :aria-invalid="errors['{{$q.ID}}'] ? 'true' : 'false'"
+                {{if $q.Required}}required{{end}}
+              >
+            </div>
+
+            {{- else if eq $q.Type "long_text"}}
+            <div class="field">
+              <textarea
+                id="q_{{$q.ID}}"
+                name="q_{{$q.ID}}"
+                rows="4"
+                placeholder="Share your thoughts..."
+                x-model="values['{{$q.ID}}']"
+                @input="clearError('{{$q.ID}}')"
+                :class="{ 'user-invalid-fallback': Boolean(errors['{{$q.ID}}']) }"
+                :aria-invalid="errors['{{$q.ID}}'] ? 'true' : 'false'"
+                {{if $q.Required}}required{{end}}
+              >{{$val}}</textarea>
+              <span class="hint fb-nojs-hide">Press Ctrl/Cmd + Enter to continue</span>
+            </div>
+
+            {{- else if eq $q.Type "dropdown"}}
+            <div class="field">
+              <div
+                class="fb-dropdown fb-nojs-hide"
+                x-data="{ open: false }"
+                @click.outside="open = false"
+                @keydown.escape.stop="open = false; $refs.trigger && $refs.trigger.focus()"
+              >
+                <input
+                  type="hidden"
+                  id="q_{{$q.ID}}"
+                  name="q_{{$q.ID}}"
+                  value="{{$val}}"
+                  :value="values['{{$q.ID}}'] || ''"
+                >
+                <button
+                  type="button"
+                  id="q_{{$q.ID}}_btn"
+                  x-ref="trigger"
+                  class="fb-dropdown-trigger"
+                  :class="{
+                    'is-placeholder': !values['{{$q.ID}}'],
+                    'is-open': open,
+                    'user-invalid-fallback': Boolean(errors['{{$q.ID}}'])
+                  }"
+                  aria-haspopup="listbox"
+                  :aria-expanded="open ? 'true' : 'false'"
+                  aria-controls="q_{{$q.ID}}_list"
+                  :aria-invalid="errors['{{$q.ID}}'] ? 'true' : 'false'"
+                  @click="open = !open"
+                >
+                  <span class="fb-dropdown-label" x-text="values['{{$q.ID}}'] || 'Select an option...'"></span>
+                  <svg class="icon icon-sm fb-dropdown-chevron" :class="{ 'is-rotated': open }" aria-hidden="true">
+                    <use href="/static/lucide.svg#chevron-down"></use>
+                  </svg>
+                </button>
+
+                <div
+                  id="q_{{$q.ID}}_list"
+                  class="fb-dropdown-menu"
+                  role="listbox"
+                  x-show="open"
+                  x-transition:enter="fb-dd-enter"
+                  x-transition:enter-start="fb-dd-enter-start"
+                  x-transition:enter-end="fb-dd-enter-end"
+                  x-transition:leave="fb-dd-leave"
+                  x-transition:leave-start="fb-dd-leave-start"
+                  x-transition:leave-end="fb-dd-leave-end"
+                  x-cloak
+                >
+                  {{- range $i, $opt := $q.Options}}
+                  <button
+                    type="button"
+                    class="fb-dropdown-option"
+                    role="option"
+                    :class="{ 'is-selected': isDropdownSelectedById('{{$q.ID}}', {{$i}}) }"
+                    :aria-selected="isDropdownSelectedById('{{$q.ID}}', {{$i}}) ? 'true' : 'false'"
+                    @click="selectDropdownById('{{$q.ID}}', {{$i}}); open = false; $refs.trigger && $refs.trigger.focus()"
+                  >
+                    <span>{{$opt}}</span>
+                    <svg class="icon icon-sm fb-dropdown-check" x-show="isDropdownSelectedById('{{$q.ID}}', {{$i}})" x-cloak aria-hidden="true">
+                      <use href="/static/lucide.svg#check"></use>
+                    </svg>
+                  </button>
+                  {{- end}}
+                </div>
+              </div>
+
+              <noscript>
+                <select name="q_{{$q.ID}}" {{if $q.Required}}required{{end}}>
+                  <option value="">Select an option...</option>
+                  {{- range $q.Options}}
+                  <option value="{{.}}"{{if eq $val .}} selected{{end}}>{{.}}</option>
+                  {{- end}}
+                </select>
+              </noscript>
+            </div>
+
+            {{- else if eq $q.Type "single_choice"}}
+            <fieldset class="choice-fieldset">
+              <legend class="fb-question-title">
+                {{$q.Label}}{{if $q.Required}} <span class="req-mark" aria-hidden="true">*</span>{{end}}
+              </legend>
+              <div class="fb-choice-list">
+                {{- range $i, $opt := $q.Options}}
+                <label
+                  class="fb-choice-card"
+                  for="q_{{$q.ID}}_{{$i}}"
+                  :class="{ 'is-selected': isSingleSelectedById('{{$q.ID}}', {{$i}}) }"
+                >
+                  <input
+                    type="radio"
+                    id="q_{{$q.ID}}_{{$i}}"
+                    name="q_{{$q.ID}}"
+                    value="{{$opt}}"
+                    class="visually-hidden"
+                    {{if eq $val $opt}}checked{{end}}
+                    {{if and $q.Required (eq $i 0)}}required{{end}}
+                    @change="selectSingleById('{{$q.ID}}', {{$i}})"
+                  >
+                  <span class="fb-keycap fb-nojs-hide" aria-hidden="true">{{letter $i}}</span>
+                  <span class="fb-choice-text">{{$opt}}</span>
+                  <span class="fb-choice-check" aria-hidden="true">
+                    <svg class="icon icon-sm"><use href="/static/lucide.svg#check"></use></svg>
+                  </span>
+                </label>
+                {{- end}}
+              </div>
+            </fieldset>
+
+            {{- else if eq $q.Type "multiple_choice"}}
+            <fieldset class="choice-fieldset">
+              <legend class="fb-question-title">
+                {{$q.Label}}{{if $q.Required}} <span class="req-mark" aria-hidden="true">*</span>{{end}}
+              </legend>
+              <div class="fb-choice-list">
+                {{- range $i, $opt := $q.Options}}
+                <label
+                  class="fb-choice-card"
+                  for="q_{{$q.ID}}_{{$i}}"
+                  :class="{ 'is-selected': isMultiSelectedById('{{$q.ID}}', {{$i}}) }"
+                >
+                  <input
+                    type="checkbox"
+                    id="q_{{$q.ID}}_{{$i}}"
+                    name="q_{{$q.ID}}"
+                    value="{{$opt}}"
+                    class="visually-hidden"
+                    {{if hasChoice $.MultiValues $q.ID $opt}}checked{{end}}
+                    :checked="isMultiSelectedById('{{$q.ID}}', {{$i}})"
+                    @change="toggleMultiById('{{$q.ID}}', {{$i}})"
+                  >
+                  <span class="fb-keycap fb-nojs-hide" aria-hidden="true">{{letter $i}}</span>
+                  <span class="fb-choice-text">{{$opt}}</span>
+                  <span class="fb-choice-check" aria-hidden="true">
+                    <svg class="icon icon-sm"><use href="/static/lucide.svg#check"></use></svg>
+                  </span>
+                </label>
+                {{- end}}
+              </div>
+            </fieldset>
+
+            {{- else if eq $q.Type "rating"}}
+            <fieldset class="choice-fieldset">
+              <legend class="fb-question-title">
+                {{$q.Label}}{{if $q.Required}} <span class="req-mark" aria-hidden="true">*</span>{{end}}
+              </legend>
+
+              {{- if eq $q.RatingScale "nps10"}}
+              <div class="fb-nps-wrap">
+                <div class="fb-nps-bar">
+                  {{- range $i, $rv := $q.RatingValues}}
+                  <label class="fb-nps-btn" for="q_{{$q.ID}}_{{$i}}" :class="{ 'is-selected': values['{{$q.ID}}'] === '{{$rv}}' }">
+                    <input
+                      type="radio"
+                      id="q_{{$q.ID}}_{{$i}}"
+                      name="q_{{$q.ID}}"
+                      value="{{$rv}}"
+                      class="visually-hidden"
+                      {{if eq $val $rv}}checked{{end}}
+                      {{if and $q.Required (eq $i 0)}}required{{end}}
+                      @change="selectRating('{{$q.ID}}', '{{$rv}}')"
+                    >
+                    <span>{{$rv}}</span>
+                  </label>
+                  {{- end}}
+                </div>
+                <div class="rating-scale-hints">
+                  <span>Not likely</span>
+                  <span>Very likely</span>
+                </div>
+              </div>
+              {{- else}}
+              <div class="fb-star-row" @mouseleave="hoverStar = 0">
+                {{- range $i, $rv := $q.RatingValues}}
+                <label
+                  class="fb-star-btn"
+                  for="q_{{$q.ID}}_{{$i}}"
+                  @mouseenter="hoverStar = {{$rv}}"
+                  :class="{
+                    'is-lit': (hoverStar ? hoverStar >= {{$rv}} : Number(values['{{$q.ID}}'] || 0) >= {{$rv}}),
+                    'is-selected': values['{{$q.ID}}'] === '{{$rv}}',
+                    'is-bouncing': bouncedStar === '{{$q.ID}}:{{$rv}}'
+                  }"
+                >
+                  <input
+                    type="radio"
+                    id="q_{{$q.ID}}_{{$i}}"
+                    name="q_{{$q.ID}}"
+                    value="{{$rv}}"
+                    class="visually-hidden"
+                    {{if eq $val $rv}}checked{{end}}
+                    {{if and $q.Required (eq $i 0)}}required{{end}}
+                    @change="selectRating('{{$q.ID}}', '{{$rv}}')"
+                  >
+                  <svg class="icon icon-lg star-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  <span class="fb-star-num">{{$rv}}</span>
+                </label>
+                {{- end}}
+              </div>
+              {{- end}}
+            </fieldset>
+            {{- end}}
+
+            <div
+              id="err_{{$q.ID}}"
+              class="error-msg"
+              :class="{ 'is-shown': Boolean(errors['{{$q.ID}}']) }"
+              {{if $err}}style="display:flex"{{end}}
+            >
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+              <span x-text="errors['{{$q.ID}}'] || ''">{{$err}}</span>
+            </div>
+          </div>
+          {{- end}}
+        {{- end}}
+
+        <!-- Interactive Step Controls (JS) -->
+        <div class="fb-footer fb-nojs-hide" x-show="step >= 0" x-cloak>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            x-show="step > (hasWelcome ? -1 : 0)"
+            @click="prev()"
+          >
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-left"></use></svg>
+            <span>Back</span>
+          </button>
+
+          <div class="fb-footer-right">
+            <button
+              type="button"
+              class="btn btn-primary"
+              x-show="!isLastStep"
+              @click="next()"
+            >
+              <span>Next</span>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#arrow-right"></use></svg>
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-primary"
+              x-show="isLastStep"
+              :disabled="submitting"
+              @click="submitForm()"
+            >
+              <span x-text="submitting ? 'Submitting...' : 'Submit feedback'">Submit feedback</span>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#check"></use></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Non-JS fallback submit -->
+        <div class="form-actions fb-nojs-only">
+          <button type="submit" class="btn btn-primary btn-full">Submit feedback</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="/static/survey-runner.js?v={{.AssetVersion}}" defer></script>
+{{end}}

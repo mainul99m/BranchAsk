@@ -1,0 +1,129 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="muted">Configure transactional email delivery via Resend for invites and password resets.</p>
+  </div>
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <div class="card-header settings-status-row">
+      <div>
+        <h2>Email &amp; Resend Configuration</h2>
+        <p class="muted">Uses direct HTTPS calls to Resend's REST API.</p>
+      </div>
+      {{- if .EmailConfigured}}
+      <span class="badge badge-active">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#shield-check"></use></svg>
+        <span>Configured</span>
+      </span>
+      {{- else}}
+      <span class="badge badge-neutral">Not configured</span>
+      {{- end}}
+    </div>
+
+    <form action="/admin/settings" method="POST" class="stack-form">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+      <div class="field">
+        <label for="app-base-url">App Base URL</label>
+        <span id="base-url-hint" class="hint">Public URL used inside magic invite and password reset links (no trailing slash).</span>
+        <input
+          type="url"
+          id="app-base-url"
+          name="app_base_url"
+          value="{{.AppBaseURL}}"
+          placeholder="https://feedback.example.com"
+          spellcheck="false"
+          aria-describedby="base-url-hint"
+          data-error="base-url-err"
+        >
+        <div id="base-url-err" class="error-msg">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#alert-circle"></use></svg>
+          <span>Enter a valid URL starting with http:// or https://.</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="resend-api-key">Resend API Key</label>
+        <span id="api-key-hint" class="hint">
+          {{- if .HasAPIKey}}
+          An API key is saved ({{.MaskedAPIKey}}). Leave blank to keep the existing key.
+          {{- else}}
+          Create a key in your Resend dashboard (starts with <code>re_</code>).
+          {{- end}}
+        </span>
+        <div class="password-wrap">
+          <input
+            type="password"
+            id="resend-api-key"
+            name="resend_api_key"
+            value=""
+            placeholder="{{if .HasAPIKey}}{{.MaskedAPIKey}}{{else}}re_xxxxxxxxxxxxxxxxxxxxxxxx{{end}}"
+            autocomplete="new-password"
+            spellcheck="false"
+            aria-describedby="api-key-hint"
+          >
+          <button type="button" class="btn btn-ghost btn-icon pw-toggle" data-toggle-password="resend-api-key" aria-pressed="false" aria-label="Show API key">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#eye"></use></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="resend-from-email">From Email</label>
+        <span id="from-email-hint" class="hint">Sender identity verified in Resend, e.g. <code>Feedback &lt;noreply@yourdomain.com&gt;</code>.</span>
+        <input
+          type="text"
+          id="resend-from-email"
+          name="resend_from_email"
+          value="{{.ResendFromEmail}}"
+          placeholder="Feedback <noreply@yourdomain.com>"
+          spellcheck="false"
+          aria-describedby="from-email-hint"
+        >
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Save Settings</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2>Verify &amp; Manage</h2>
+      <p class="muted">Test delivery or disable email integration.</p>
+    </div>
+
+    <div class="stack-form">
+      <div class="settings-action-box">
+        <h3>Send Test Email</h3>
+        <p class="muted">Dispatches a test message to your admin address (<strong>{{.AdminEmail}}</strong>).</p>
+        <form action="/admin/settings/test" method="POST">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <button type="submit" class="btn btn-secondary"{{if not .EmailConfigured}} disabled{{end}}>
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#send"></use></svg>
+            <span>Send Test Email</span>
+          </button>
+        </form>
+      </div>
+
+      {{- if or .EmailConfigured .HasAPIKey .ResendFromEmail}}
+      <div class="settings-action-box settings-action-danger">
+        <h3>Disable Email Integration</h3>
+        <p class="muted">Clears your saved Resend API key and From Email. You can still share manual invite and reset links.</p>
+        <form action="/admin/settings/clear" method="POST" data-confirm="Disable Resend email integration and clear saved credentials?">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <button type="submit" class="btn btn-danger-ghost">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/static/lucide.svg#trash-2"></use></svg>
+            <span>Clear / Disable Email</span>
+          </button>
+        </form>
+      </div>
+      {{- end}}
+    </div>
+  </section>
+</div>
+{{end}}

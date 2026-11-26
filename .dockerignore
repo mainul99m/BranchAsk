@@ -1,0 +1,10 @@
+.git
+*.db
+*.db-wal
+*.db-shm
+*.exe
+.DS_Store
+.env
+.env.*
+data/
+README.md

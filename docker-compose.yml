@@ -1,0 +1,27 @@
+name: branchask
+
+services:
+  branchask:
+    build: .
+    image: branchask:latest
+    container_name: branchask
+    ports:
+      - "8080:8080"
+    environment:
+      APP_NAME: "BranchAsk"
+      THEME_COLOR: "#228a68"
+      # BRAND_ICON: "https://example.com/icon.png"
+      BRAND_ICON: "/branding/icon.png"
+      PORT: "8080"
+      DB_PATH: "/data/app.db"
+      # Maximum allowed users (1 to 100; values outside 1-100 are clamped)
+      MAX_USERS: "10"
+    volumes:
+      - branchask_data:/data
+      - ./branding:/branding:ro
+      # Uncomment to mount a custom local icon file (.svg, .png, .jpg/.jpeg) for BRAND_ICON:
+      # - ./icon.svg:/branding/icon.svg:ro
+    restart: unless-stopped
+
+volumes:
+  branchask_data:

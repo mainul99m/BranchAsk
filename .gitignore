@@ -1,0 +1,16 @@
+# SQLite database & WAL sidecars
+*.db
+*.db-wal
+*.db-shm
+/data/
+
+# Environment & secrets
+.env
+.env.*
+
+# Build outputs
+branchask
+*.exe
+
+# OS artifacts
+.DS_Store
